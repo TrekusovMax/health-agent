@@ -1,16 +1,29 @@
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 
-export const AVAILABLE_VERSIONS = { coach: ['v1', 'v2', 'v3'], reviewer: ['v1', 'v2', 'v3'] } as const
-export const DEFAULT_VERSIONS = { coach: 'v1', reviewer: 'v2' } as const
+export const ACTIVE_PROMPTS = { coach: 'v1', reviewer: 'v3' } as const
 
 export type PromptRole = keyof typeof AVAILABLE_VERSIONS
-export type PromptVersion = typeof AVAILABLE_VERSIONS[PromptRole][number]
+export type PromptVersion = (typeof AVAILABLE_VERSIONS)[PromptRole][number]
 export type PromptVersions = Record<PromptRole, PromptVersion>
 
-export async function loadPrompt(role: PromptRole, version: PromptVersion): Promise<string> {
+export async function loadPrompt(
+  role: PromptRole,
+  version: PromptVersion,
+): Promise<string> {
   const fileName = role === 'coach' ? 'healthCoach' : 'safetyReviewer'
-  return (await readFile(path.join(process.cwd(), 'prompts', fileName + '.' + version + '.md'), 'utf8')).replace(/^\uFEFF/, '').trim()
+  return (
+    await readFile(
+      path.join(
+        process.cwd(),
+        'prompts',
+        fileName + '.' + version + '.md',
+      ),
+      'utf8',
+    )
+  )
+    .replace(/^\uFEFF/, '')
+    .trim()
 }
 
 export async function loadPromptsWithVersions(versions: PromptVersions) {
@@ -24,3 +37,4 @@ export async function loadPromptsWithVersions(versions: PromptVersions) {
 export async function loadActivePrompts() {
   return loadPromptsWithVersions(DEFAULT_VERSIONS)
 }
+
