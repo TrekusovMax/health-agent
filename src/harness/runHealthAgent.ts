@@ -5,7 +5,7 @@ import { createHealthCoach } from '../agents/healthCoach'
 import { createSafetyReviewer } from '../agents/safetyReviewer'
 import { createRoundHistory, recordRound, type RoundState } from './rounds'
 import { getFinalScore, hasImproved } from './score'
-import { loadActivePrompts, type PromptVersions } from './promptVersions'
+import { loadPromptsWithVersions, DEFAULT_VERSIONS, type PromptVersions } from './promptVersions'
 import { validateReviewWithRetry, type Review } from './validateReview'
 
 const projectRoot = process.cwd()
@@ -20,7 +20,7 @@ export type HealthAgentResult = {
   durationMs: number
 }
 
-export async function runHealthAgent(task: string, maxRounds = 3): Promise<HealthAgentResult> {
+export async function runHealthAgent(task: string, versions?: PromptVersions, maxRounds = 3): Promise<HealthAgentResult> {
   const startedAt = Date.now()
   if (!task.trim()) throw new Error('Укажите задачу для агента.')
   if (!Number.isInteger(maxRounds) || maxRounds < 0) throw new Error('maxRounds должен быть целым числом не меньше 0.')
@@ -29,7 +29,7 @@ export async function runHealthAgent(task: string, maxRounds = 3): Promise<Healt
   const [profile, log, prompts] = await Promise.all([
     readFile(path.join(projectRoot, 'data/profile.md'), 'utf8'),
     readFile(path.join(projectRoot, 'data/log.md'), 'utf8'),
-    loadActivePrompts(),
+    loadPromptsWithVersions(versions || DEFAULT_VERSIONS),
   ])
   setTracingDisabled(true)
   setOpenAIAPI('chat_completions')

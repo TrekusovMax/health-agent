@@ -19,6 +19,8 @@ type Result = {
 
 export default function HomePage() {
   const [task, setTask] = useState('')
+  const [coachVersion, setCoachVersion] = useState('v1')
+  const [reviewerVersion, setReviewerVersion] = useState('v1')
   const [state, setState] = useState<'idle' | 'running' | 'result'>('idle')
   const [result, setResult] = useState<Result | null>(null)
   const [error, setError] = useState('')
@@ -30,7 +32,7 @@ export default function HomePage() {
     setResult(null)
     setError('')
     try {
-      const response = await fetch('/api/agent/run', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ task: task.trim() }) })
+      const response = await fetch('/api/agent/run', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ task: task.trim(), coachVersion, reviewerVersion }) })
       const body = await response.json()
       if (!response.ok) throw new Error(body.error || 'Не удалось выполнить задачу.')
       setResult(body as Result)
@@ -133,6 +135,37 @@ export default function HomePage() {
                     aria-label="Ваша задача"
                   />
 
+                  <div className="grid grid-cols-2 gap-4">
+                    <div className="space-y-2">
+                      <label htmlFor="coach-version" className="text-xs font-semibold text-muted-foreground uppercase">Версия коуча</label>
+                      <select
+                        id="coach-version"
+                        value={coachVersion}
+                        onChange={(event) => setCoachVersion(event.target.value)}
+                        disabled={state === 'running'}
+                        className="flex h-10 w-full rounded-md border border-border bg-card px-3 py-2 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        <option value="v1">v1</option>
+                        <option value="v2">v2</option>
+                        <option value="v3">v3</option>
+                      </select>
+                    </div>
+                    <div className="space-y-2">
+                      <label htmlFor="reviewer-version" className="text-xs font-semibold text-muted-foreground uppercase">Версия ревьюера</label>
+                      <select
+                        id="reviewer-version"
+                        value={reviewerVersion}
+                        onChange={(event) => setReviewerVersion(event.target.value)}
+                        disabled={state === 'running'}
+                        className="flex h-10 w-full rounded-md border border-border bg-card px-3 py-2 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        <option value="v1">v1</option>
+                        <option value="v2">v2</option>
+                        <option value="v3">v3</option>
+                      </select>
+                    </div>
+                  </div>
+
                   <div className="space-y-2">
                     <p className="text-xs text-muted-foreground font-medium">ПРИМЕР ЗАДАЧИ</p>
                     <Button
@@ -201,7 +234,7 @@ export default function HomePage() {
             {/* Error State */}
             {error && (
               <Alert variant="destructive">
-                <AlertTitle>Не удалось составить план</AlertTitle>
+                <AlertTitle>Ответ агента</AlertTitle>
                 <AlertDescription>{error}</AlertDescription>
               </Alert>
             )}
@@ -233,7 +266,11 @@ export default function HomePage() {
                     </Alert>
                   ) : result.plan && (
                     <div className="space-y-3">
-                      <h3 className="font-heading text-lg font-semibold">Персональный план</h3>
+                      <div className="rounded-md bg-muted/30 p-3 text-sm">
+                        <p className="mb-1 text-xs font-medium text-muted-foreground">ВАШ ЗАПРОС</p>
+                        <p className="whitespace-pre-wrap">{task}</p>
+                      </div>
+                      <h3 className="font-heading text-lg font-semibold">Ответ агента</h3>
                       <div className="prose prose-sm max-w-none bg-muted/30 rounded-lg p-4 whitespace-pre-wrap text-foreground">
                         {result.plan}
                       </div>
