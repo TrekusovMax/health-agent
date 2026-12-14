@@ -6,5 +6,8 @@ export function getFinalScore(rounds: RoundState[]): number {
 }
 
 export function hasImproved(rounds: RoundState[]): boolean {
-  return rounds.length > 1 && rounds[rounds.length - 1].review.score > rounds[rounds.length - 2].review.score
+  return rounds.some(
+    (round, index) => index > 0 && round.review.score > rounds[index - 1].review.score,
+  )
 }
+

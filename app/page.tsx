@@ -206,6 +206,10 @@ export default function HomePage() {
               </Alert>
             )}
 
+          </section>
+        </div>
+
+        <section className="mx-auto mt-8 w-full max-w-6xl">
             {/* Result State */}
             {state === 'result' && result && (
               <Card>
@@ -288,8 +292,7 @@ export default function HomePage() {
                 </CardContent>
               </Card>
             )}
-          </section>
-        </div>
+        </section>
       </div>
 
       {/* Footer */}
