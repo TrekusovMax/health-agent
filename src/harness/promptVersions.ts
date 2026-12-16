@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 
-export const ACTIVE_PROMPTS = { coach: 'v1', reviewer: 'v3' } as const
+export const ACTIVE_PROMPTS = { coach: 'v2', reviewer: 'v3' } as const
 
 export type PromptRole = keyof typeof ACTIVE_PROMPTS
 export type PromptVersions = Record<PromptRole, string>

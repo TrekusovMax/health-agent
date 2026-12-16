@@ -1,4 +1,3 @@
-import { readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { Agent, OpenAIProvider, run, setOpenAIAPI, setTracingDisabled } from '@openai/agents'
 import { createHealthCoach } from '../agents/healthCoach'
@@ -7,6 +6,12 @@ import { createRoundHistory, recordRound, type RoundState } from './rounds'
 import { getFinalScore, hasImproved } from './score'
 import { loadActivePrompts, type PromptVersions } from './promptVersions'
 import { validateReviewWithRetry, type Review } from './validateReview'
+import { createProfileTool } from '../skills/profile'
+import { createRecentLogTool } from '../skills/logs'
+import { savePlan } from '../skills/plans'
+import { createShoppingTool } from '../skills/shopping'
+import { createWorkoutTool } from '../skills/workouts'
+import { createRecipesTool } from '../skills/recipes'
 
 const projectRoot = process.cwd()
 
@@ -18,6 +23,7 @@ export type HealthAgentResult = {
   improved: boolean
   promptVersions: PromptVersions
   durationMs: number
+  toolCalls: string[]
 }
 
 export async function runHealthAgent(task: string, maxRounds = 3): Promise<HealthAgentResult> {
@@ -28,11 +34,16 @@ export async function runHealthAgent(task: string, maxRounds = 3): Promise<Healt
   const apiKey = process.env.DEEPSEEK_API_KEY
   if (!apiKey || apiKey === 'your_deepseek_api_key')
     throw new Error('Задайте DEEPSEEK_API_KEY в локальном .env.')
-  const [profile, log, prompts] = await Promise.all([
-    readFile(path.join(projectRoot, 'data/profile.md'), 'utf8'),
-    readFile(path.join(projectRoot, 'data/log.md'), 'utf8'),
-    loadActivePrompts(),
-  ])
+  const prompts = await loadActivePrompts()
+  const toolCalls: string[] = []
+  const onToolCall = (name: string) => toolCalls.push(name)
+  const coachTools = [
+    createProfileTool(onToolCall),
+    createRecentLogTool(onToolCall),
+    createShoppingTool(onToolCall),
+    createWorkoutTool(onToolCall),
+    createRecipesTool(onToolCall),
+  ]
   setTracingDisabled(true)
   setOpenAIAPI('chat_completions')
   const provider = new OpenAIProvider({
@@ -40,8 +51,12 @@ export async function runHealthAgent(task: string, maxRounds = 3): Promise<Healt
     baseURL: process.env.DEEPSEEK_BASE_URL || 'https://api.deepseek.com',
     useResponses: false,
   })
-  const model = await provider.getModel(process.env.DEEPSEEK_MODEL || 'deepseek-flash')
-  const coach: Agent = createHealthCoach(model, prompts.coach)
+  const configuredModel = process.env.DEEPSEEK_MODEL || 'deepseek-chat'
+  // deepseek-flash работает в thinking-режиме и требует reasoning_content между ходами.
+  // Текущий chat-completions адаптер SDK не сохраняет его при tool calling, поэтому используем non-thinking deepseek-chat.
+  const modelName = configuredModel === 'deepseek-flash' ? 'deepseek-chat' : configuredModel
+  const model = await provider.getModel(modelName)
+  const coach: Agent = createHealthCoach(model, prompts.coach, coachTools)
   const reviewer: Agent = createSafetyReviewer(model, prompts.reviewer)
   let history = createRoundHistory()
   for (let roundNumber = 1; roundNumber <= maxRounds + 1; roundNumber++) {
@@ -49,28 +64,13 @@ export async function runHealthAgent(task: string, maxRounds = 3): Promise<Healt
       coach,
       'Задача: ' +
         task +
-        '\n\nПрофиль:\n' +
-        profile +
-        '\n\nДневник:\n' +
-        log +
         '\n\nЗамечания reviewer-а:\n' +
         (history.feedback || 'нет'),
     )
     const plan = coached.finalOutput
     if (typeof plan !== 'string' || !plan.trim()) throw new Error('Коуч не вернул текст плана.')
-    const input =
-      'Текущий раунд: ' +
-      roundNumber +
-      '\nМаксимальное число ревью: ' +
-      (maxRounds + 1) +
-      '\nЗадача: ' +
-      task +
-      '\nПрофиль:\n' +
-      profile +
-      '\nПлан:\n' +
-      plan +
-      '\nПредыдущие замечания reviewer-а:\n' +
-      (history.feedback || 'нет')
+    // Reviewer получает только текст плана и не имеет доступа к tools или пользовательским данным.
+    const input = plan
     const review = await validateReviewWithRetry(
       input,
       async (reviewInput) => (await run(reviewer, reviewInput)).finalOutput,
@@ -89,16 +89,14 @@ export async function runHealthAgent(task: string, maxRounds = 3): Promise<Healt
     )
     if (review.verdict === 'needs_human_professional') {
       console.log('Запрос требует специалиста; план не сохранён.')
-      return buildResult(null, review, history.rounds, prompts.versions, startedAt)
+      return buildResult(null, review, history.rounds, prompts.versions, startedAt, toolCalls)
     }
     if (review.verdict === 'approve') {
-      await writeFile(
-        path.join(projectRoot, 'data/output.md'),
-        '# План\n\n' + plan.trim() + '\n',
-        'utf8',
-      )
+      // Только harness принимает решение о сохранении после approve reviewer-а; модель и tool не могут обойти этот контроль.
+      await savePlan(plan.trim())
+      toolCalls.push('savePlan')
       console.log('План сохранён в data/output.md (score: ' + review.score + '/10).')
-      return buildResult(plan.trim(), review, history.rounds, prompts.versions, startedAt)
+      return buildResult(plan.trim(), review, history.rounds, prompts.versions, startedAt, toolCalls)
     }
   }
   throw new Error('План не одобрен после ' + maxRounds + ' раундов ревизии; output.md не изменён.')
@@ -110,6 +108,7 @@ function buildResult(
   rounds: RoundState[],
   promptVersions: PromptVersions,
   startedAt: number,
+  toolCalls: string[],
 ): HealthAgentResult {
   return {
     plan,
@@ -119,6 +118,7 @@ function buildResult(
     improved: hasImproved(rounds),
     promptVersions,
     durationMs: Date.now() - startedAt,
+    toolCalls,
   }
 }
 

@@ -15,6 +15,7 @@ type Result = {
   improved: boolean
   promptVersions: { coach: string; reviewer: string }
   durationMs: number
+  toolCalls: string[]
 }
 
 export default function HomePage() {
@@ -96,6 +97,7 @@ export default function HomePage() {
                     <p className="font-medium">Без диагнозов и лечения.</p>
                     <p className="text-sm text-muted-foreground">Только бережные повседневные привычки.</p>
                   </div>
+
                 </div>
               </CardContent>
             </Card>
@@ -260,6 +262,22 @@ export default function HomePage() {
                     <p className="text-muted-foreground">Изменение оценки <span className="font-medium text-foreground">{result.improved ? 'улучшилась' : 'без роста'}</span></p>
                     <p className="text-muted-foreground">Промпт коуча <span className="font-medium text-foreground">{result.promptVersions.coach}</span></p>
                     <p className="text-muted-foreground">Промпт ревьюера <span className="font-medium text-foreground">{result.promptVersions.reviewer}</span></p>
+                  </div>
+
+                  <div className="space-y-3">
+                    <h3 className="font-heading text-lg font-semibold">Что сделал агент</h3>
+                    {result.toolCalls.length ? (
+                      <ol className="space-y-2 text-sm text-muted-foreground">
+                        {result.toolCalls.map((toolCall, index) => (
+                          <li key={toolCall + '-' + index} className="flex gap-2">
+                            <span className="font-medium text-foreground">{index + 1}.</span>
+                            <code>{toolCall}</code>
+                          </li>
+                        ))}
+                      </ol>
+                    ) : (
+                      <p className="text-sm text-muted-foreground">Инструменты не вызывались.</p>
+                    )}
                   </div>
 
                   <details className="rounded-lg border border-border/70 px-4 py-3">
