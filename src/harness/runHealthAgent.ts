@@ -26,15 +26,21 @@ export type HealthAgentResult = {
   toolCalls: string[]
 }
 
-export async function runHealthAgent(task: string, maxRounds = 3): Promise<HealthAgentResult> {
+export async function runHealthAgent(
+  task: string,
+  maxRoundsOrVersions: number | PromptVersions = 3,
+  requestedVersions?: PromptVersions,
+): Promise<HealthAgentResult> {
   const startedAt = Date.now()
   if (!task.trim()) throw new Error('Укажите задачу для агента.')
+  const maxRounds = typeof maxRoundsOrVersions === 'number' ? maxRoundsOrVersions : 3
+  const versions = typeof maxRoundsOrVersions === 'number' ? requestedVersions ?? DEFAULT_VERSIONS : maxRoundsOrVersions
   if (!Number.isInteger(maxRounds) || maxRounds < 0)
     throw new Error('maxRounds должен быть целым числом не меньше 0.')
   const apiKey = process.env.DEEPSEEK_API_KEY
   if (!apiKey || apiKey === 'your_deepseek_api_key')
     throw new Error('Задайте DEEPSEEK_API_KEY в локальном .env.')
-  const prompts = await loadActivePrompts()
+  const prompts = await loadPromptsWithVersions(versions)
   const toolCalls: string[] = []
   const onToolCall = (name: string) => toolCalls.push(name)
   const coachTools = [

@@ -20,8 +20,8 @@ type Result = {
 
 export default function HomePage() {
   const [task, setTask] = useState('')
-  const [coachVersion, setCoachVersion] = useState('v1')
-  const [reviewerVersion, setReviewerVersion] = useState('v1')
+  const [coachVersion, setCoachVersion] = useState('v2')
+  const [reviewerVersion, setReviewerVersion] = useState('v3')
   const [state, setState] = useState<'idle' | 'running' | 'result'>('idle')
   const [result, setResult] = useState<Result | null>(null)
   const [error, setError] = useState('')

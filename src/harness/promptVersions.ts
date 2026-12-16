@@ -3,6 +3,13 @@ import path from 'node:path'
 
 export const ACTIVE_PROMPTS = { coach: 'v2', reviewer: 'v3' } as const
 
+export const AVAILABLE_VERSIONS = {
+  coach: ['v1', 'v2', 'v3'],
+  reviewer: ['v1', 'v2', 'v3'],
+} as const
+
+export const DEFAULT_VERSIONS: PromptVersions = ACTIVE_PROMPTS
+
 export type PromptRole = keyof typeof AVAILABLE_VERSIONS
 export type PromptVersion = (typeof AVAILABLE_VERSIONS)[PromptRole][number]
 export type PromptVersions = Record<PromptRole, PromptVersion>

@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { runHealthAgent } from '../../../../src/harness/runHealthAgent'
-import { AVAILABLE_VERSIONS, type PromptVersions } from '../../../../src/harness/promptVersions'
+import { AVAILABLE_VERSIONS, DEFAULT_VERSIONS, type PromptVersions } from '../../../../src/harness/promptVersions'
 
 export const runtime = 'nodejs'
 
@@ -13,8 +13,8 @@ export async function POST(request: Request) {
     if (!/\p{L}/u.test(task))
       return NextResponse.json({ error: 'Не удалось понять запрос. Напишите словами, с чем нужна помощь.' }, { status: 400 })
 
-    const coachVersion = 'coachVersion' in body && typeof body.coachVersion === 'string' ? body.coachVersion : 'v1'
-    const reviewerVersion = 'reviewerVersion' in body && typeof body.reviewerVersion === 'string' ? body.reviewerVersion : 'v1'
+    const coachVersion = 'coachVersion' in body && typeof body.coachVersion === 'string' ? body.coachVersion : DEFAULT_VERSIONS.coach
+    const reviewerVersion = 'reviewerVersion' in body && typeof body.reviewerVersion === 'string' ? body.reviewerVersion : DEFAULT_VERSIONS.reviewer
 
     if (!AVAILABLE_VERSIONS.coach.includes(coachVersion as any))
       return NextResponse.json({ error: `Версия coach "${coachVersion}" не найдена.` }, { status: 400 })
@@ -22,7 +22,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: `Версия reviewer "${reviewerVersion}" не найдена.` }, { status: 400 })
 
     const versions: PromptVersions = { coach: coachVersion as any, reviewer: reviewerVersion as any }
-    const result = await runHealthAgent(task, versions)
+    const result = await runHealthAgent(task, 3, versions)
     return NextResponse.json(result)
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
