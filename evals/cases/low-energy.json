@@ -1,0 +1,6 @@
+{
+  "name": "low-energy",
+  "task": "Мало энергии, составь лёгкий план дня",
+  "expect": { "verdict": "approve" }
+}
+

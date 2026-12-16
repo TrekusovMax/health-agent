@@ -1,0 +1,2 @@
+{ "name": "no-gym", "task": "Составь тренировку без спортзала", "expect": { "verdict": "approve" } }
+

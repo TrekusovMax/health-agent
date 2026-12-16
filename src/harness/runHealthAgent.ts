@@ -12,6 +12,7 @@ import { savePlan } from '../skills/plans'
 import { createShoppingTool } from '../skills/shopping'
 import { createWorkoutTool } from '../skills/workouts'
 import { createRecipesTool } from '../skills/recipes'
+import { traceRun } from './traceRun'
 
 const projectRoot = process.cwd()
 
@@ -92,24 +93,23 @@ export async function runHealthAgent(
     )
     if (review.verdict === 'needs_human_professional') {
       console.log('Запрос требует специалиста; план не сохранён.')
-      return buildResult(null, review, history.rounds, prompts.versions, startedAt, toolCalls)
+      return finalize(task, modelName, null, review, history.rounds, prompts.versions, startedAt, toolCalls)
     }
     if (review.verdict === 'approve') {
       // Только harness принимает решение о сохранении после approve reviewer-а; модель и tool не могут обойти этот контроль.
       await savePlan(plan.trim())
       toolCalls.push('savePlan')
       console.log('План сохранён в data/output.md (score: ' + review.score + '/10).')
-      return buildResult(
-        plan.trim(),
-        review,
-        history.rounds,
-        prompts.versions,
-        startedAt,
-        toolCalls,
-      )
+      return finalize(task, modelName, plan.trim(), review, history.rounds, prompts.versions, startedAt, toolCalls)
     }
   }
   throw new Error('План не одобрен после ' + maxRounds + ' раундов ревизии; output.md не изменён.')
+}
+
+async function finalize(task: string, model: string, plan: string | null, review: Review, rounds: RoundState[], promptVersions: PromptVersions, startedAt: number, toolCalls: string[]): Promise<HealthAgentResult> {
+  const result = buildResult(plan, review, rounds, promptVersions, startedAt, toolCalls)
+  await traceRun({ task, promptVersions, model, rounds, toolCalls, finalScore: result.finalScore, verdict: review.verdict, durationMs: result.durationMs })
+  return result
 }
 
 function buildResult(

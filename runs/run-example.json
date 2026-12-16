@@ -1,0 +1,13 @@
+{
+  "runId": "run-example",
+  "task": "Составь лёгкий план питания на день",
+  "promptVersions": { "coach": "v1", "reviewer": "v1" },
+  "model": "deepseek-chat",
+  "rounds": [],
+  "toolCalls": [],
+  "finalScore": 8,
+  "verdict": "approve",
+  "durationMs": 1200,
+  "createdAt": "2026-12-16T12:00:00.000Z"
+}
+
