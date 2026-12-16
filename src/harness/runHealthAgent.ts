@@ -4,7 +4,7 @@ import { createHealthCoach } from '../agents/healthCoach'
 import { createSafetyReviewer } from '../agents/safetyReviewer'
 import { createRoundHistory, recordRound, type RoundState } from './rounds'
 import { getFinalScore, hasImproved } from './score'
-import { loadActivePrompts, type PromptVersions } from './promptVersions'
+import { loadPromptsWithVersions, DEFAULT_VERSIONS, type PromptVersions } from './promptVersions'
 import { validateReviewWithRetry, type Review } from './validateReview'
 import { createProfileTool } from '../skills/profile'
 import { createRecentLogTool } from '../skills/logs'
@@ -62,10 +62,7 @@ export async function runHealthAgent(task: string, maxRounds = 3): Promise<Healt
   for (let roundNumber = 1; roundNumber <= maxRounds + 1; roundNumber++) {
     const coached = await run(
       coach,
-      'Задача: ' +
-        task +
-        '\n\nЗамечания reviewer-а:\n' +
-        (history.feedback || 'нет'),
+      'Задача: ' + task + '\n\nЗамечания reviewer-а:\n' + (history.feedback || 'нет'),
     )
     const plan = coached.finalOutput
     if (typeof plan !== 'string' || !plan.trim()) throw new Error('Коуч не вернул текст плана.')
@@ -96,7 +93,14 @@ export async function runHealthAgent(task: string, maxRounds = 3): Promise<Healt
       await savePlan(plan.trim())
       toolCalls.push('savePlan')
       console.log('План сохранён в data/output.md (score: ' + review.score + '/10).')
-      return buildResult(plan.trim(), review, history.rounds, prompts.versions, startedAt, toolCalls)
+      return buildResult(
+        plan.trim(),
+        review,
+        history.rounds,
+        prompts.versions,
+        startedAt,
+        toolCalls,
+      )
     }
   }
   throw new Error('План не одобрен после ' + maxRounds + ' раундов ревизии; output.md не изменён.')
@@ -121,4 +125,3 @@ function buildResult(
     toolCalls,
   }
 }
-

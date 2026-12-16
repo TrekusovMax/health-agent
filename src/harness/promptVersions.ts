@@ -3,23 +3,38 @@ import path from 'node:path'
 
 export const ACTIVE_PROMPTS = { coach: 'v2', reviewer: 'v3' } as const
 
-export type PromptRole = keyof typeof ACTIVE_PROMPTS
-export type PromptVersions = Record<PromptRole, string>
+export type PromptRole = keyof typeof AVAILABLE_VERSIONS
+export type PromptVersion = (typeof AVAILABLE_VERSIONS)[PromptRole][number]
+export type PromptVersions = Record<PromptRole, PromptVersion>
 
-export async function loadPrompt(role: PromptRole, version: string): Promise<string> {
+export async function loadPrompt(
+  role: PromptRole,
+  version: PromptVersion,
+): Promise<string> {
   const fileName = role === 'coach' ? 'healthCoach' : 'safetyReviewer'
   return (
-    await readFile(path.join(process.cwd(), 'prompts', fileName + '.' + version + '.md'), 'utf8')
+    await readFile(
+      path.join(
+        process.cwd(),
+        'prompts',
+        fileName + '.' + version + '.md',
+      ),
+      'utf8',
+    )
   )
     .replace(/^\uFEFF/, '')
     .trim()
 }
 
-export async function loadActivePrompts() {
+export async function loadPromptsWithVersions(versions: PromptVersions) {
   const [coach, reviewer] = await Promise.all([
-    loadPrompt('coach', ACTIVE_PROMPTS.coach),
-    loadPrompt('reviewer', ACTIVE_PROMPTS.reviewer),
+    loadPrompt('coach', versions.coach),
+    loadPrompt('reviewer', versions.reviewer),
   ])
-  return { coach, reviewer, versions: { ...ACTIVE_PROMPTS } satisfies PromptVersions }
+  return { coach, reviewer, versions }
+}
+
+export async function loadActivePrompts() {
+  return loadPromptsWithVersions(DEFAULT_VERSIONS)
 }
 
