@@ -8,9 +8,11 @@
     "start": "next start",
     "cli": "tsx index.ts",
     "replay": "tsx scripts/replay.ts",
-    "eval": "tsx scripts/eval.ts"
+    "eval": "tsx scripts/eval.ts",
+    "mcp:inspect": "node scripts/mcp-inspect.mjs"
   },
   "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "@openai/agents": "^0.3.7",
     "clsx": "^2.1.1",
     "dotenv": "^16.4.7",

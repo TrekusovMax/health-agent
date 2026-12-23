@@ -7,6 +7,14 @@ import { Textarea } from '@/components/ui/textarea'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 
+const MCP_TOOLS = new Set([
+  'read_profile',
+  'read_recent_logs',
+  'append_daily_log',
+  'save_health_plan',
+  'list_recipes',
+])
+
 type Result = {
   plan: string | null
   review: { verdict: 'approve' | 'revise' | 'needs_human_professional'; score: number; issues: string[] }
@@ -18,6 +26,14 @@ type Result = {
   toolCalls: string[]
 }
 
+type ResourceCheck = {
+  uri: string
+  description: string
+  ok: boolean
+  characters: number
+  error?: string
+}
+
 export default function HomePage() {
   const [task, setTask] = useState('')
   const [coachVersion, setCoachVersion] = useState('v2')
@@ -25,6 +41,25 @@ export default function HomePage() {
   const [state, setState] = useState<'idle' | 'running' | 'result'>('idle')
   const [result, setResult] = useState<Result | null>(null)
   const [error, setError] = useState('')
+  const [resourceChecks, setResourceChecks] = useState<ResourceCheck[] | null>(null)
+  const [resourceCheckLoading, setResourceCheckLoading] = useState(false)
+  const [resourceCheckError, setResourceCheckError] = useState('')
+
+  async function handleResourceCheck() {
+    if (resourceCheckLoading) return
+    setResourceCheckLoading(true)
+    setResourceCheckError('')
+    try {
+      const response = await fetch('/api/mcp/resources')
+      const body = await response.json()
+      if (!response.ok) throw new Error(body.error || 'Не удалось проверить MCP-resources.')
+      setResourceChecks(body.resources as ResourceCheck[])
+    } catch (cause) {
+      setResourceCheckError(cause instanceof Error ? cause.message : String(cause))
+    } finally {
+      setResourceCheckLoading(false)
+    }
+  }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -215,6 +250,46 @@ export default function HomePage() {
               </CardContent>
             </Card>
 
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-lg">Проверка MCP-resources</CardTitle>
+                <CardDescription>Прочитать профиль, дневник, рецепты и последний план через MCP-сервер.</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="w-full"
+                  onClick={handleResourceCheck}
+                  disabled={resourceCheckLoading}
+                  aria-describedby="mcp-resource-check-help"
+                >
+                  {resourceCheckLoading ? 'Проверяю resources…' : 'Проверить MCP-resources'}
+                </Button>
+                <p id="mcp-resource-check-help" className="text-xs text-muted-foreground">
+                  Откроется отдельное stdio-соединение с MCP-сервером, которое прочитает все четыре URI.
+                </p>
+                {resourceCheckError && (
+                  <Alert variant="destructive">
+                    <AlertTitle>Ошибка проверки MCP</AlertTitle>
+                    <AlertDescription>{resourceCheckError}</AlertDescription>
+                  </Alert>
+                )}
+                {resourceChecks && (
+                  <ul aria-live="polite" className="space-y-2 text-sm">
+                    {resourceChecks.map((resource) => (
+                      <li key={resource.uri} className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border/70 px-3 py-2">
+                        <code>{resource.uri}</code>
+                        <span className={resource.ok ? 'text-emerald-700' : 'text-destructive'}>
+                          {resource.ok ? 'Прочитан · ' + resource.characters + ' символов' : 'Ошибка: ' + (resource.error ?? 'не удалось прочитать')}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </CardContent>
+            </Card>
+
             {/* Working State */}
             {state === 'running' && (
               <Card>
@@ -309,6 +384,9 @@ export default function HomePage() {
                           <li key={toolCall + '-' + index} className="flex gap-2">
                             <span className="font-medium text-foreground">{index + 1}.</span>
                             <code>{toolCall}</code>
+                            <Badge variant={MCP_TOOLS.has(toolCall) ? 'success' : 'outline'}>
+                              {MCP_TOOLS.has(toolCall) ? 'MCP' : 'локальный tool'}
+                            </Badge>
                           </li>
                         ))}
                       </ol>
