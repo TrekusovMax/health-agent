@@ -9,7 +9,8 @@
     "cli": "tsx index.ts",
     "replay": "tsx scripts/replay.ts",
     "eval": "tsx scripts/eval.ts",
-    "mcp:inspect": "node scripts/mcp-inspect.mjs"
+    "mcp:inspect": "node scripts/mcp-inspect.mjs",
+    "mcp:servers": "node scripts/mcp-servers-inspect.ts"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",

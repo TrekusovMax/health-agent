@@ -3,7 +3,6 @@ import { mkdir, unlink, writeFile } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 import {
   Agent,
-  MCPServerStdio,
   OpenAIProvider,
   run,
   setOpenAIAPI,
@@ -22,6 +21,8 @@ import { validateReviewWithRetry, type Review } from './validateReview'
 import { createShoppingTool } from '../skills/shopping'
 import { createWorkoutTool } from '../skills/workouts'
 import { traceRun } from './traceRun'
+import { closeMcpServers, connectMcpServers } from '../mcp/connectServers'
+import { runCoachWithJsonRetry } from './runCoachWithJsonRetry'
 
 const projectRoot = process.cwd()
 
@@ -56,7 +57,7 @@ export async function runHealthAgent(
     throw new Error('Задайте DEEPSEEK_API_KEY в локальном .env.')
   const prompts = await loadPromptsWithVersions(versions)
   const toolCalls: string[] = []
-  const onToolCall = (name: string) => toolCalls.push(name)
+  const onToolCall = (name: string) => toolCalls.push('[local] ' + name)
   const coachTools = [
     createShoppingTool(onToolCall),
     createWorkoutTool(onToolCall),
@@ -81,30 +82,13 @@ export async function runHealthAgent(
     'runs',
     '.mcp-plan-approval-' + randomUUID(),
   )
-  const inheritedEnv = Object.fromEntries(
-    Object.entries(process.env).filter(
-      (entry): entry is [string, string] => typeof entry[1] === 'string',
-    ),
-  )
-  const mcpServer = new MCPServerStdio({
-    name: 'markdown-health',
-    command: process.execPath,
-    args: [path.join(projectRoot, 'src/mcp/markdownHealthServer.ts')],
-    cwd: projectRoot,
-    env: { ...inheritedEnv, HEALTH_MCP_PLAN_APPROVAL_FILE: approvalFile },
-  })
-  await mcpServer.connect()
-  const callMcpTool = mcpServer.callTool.bind(mcpServer)
-  mcpServer.callTool = async (name, args) => {
-    toolCalls.push(name)
-    return callMcpTool(name, args)
-  }
+  const mcpServers = await connectMcpServers(approvalFile, (name) => toolCalls.push(name))
   try {
     const coach: Agent = createHealthCoach(
       model,
       prompts.coach,
       coachTools,
-      [mcpServer],
+      mcpServers,
     )
     const reviewer: Agent = createSafetyReviewer(model, prompts.reviewer)
     let history = createRoundHistory()
@@ -113,12 +97,13 @@ export async function runHealthAgent(
       roundNumber <= maxRounds + 1;
       roundNumber++
     ) {
-      const coached = await run(
+      const coached = await runCoachWithJsonRetry(
         coach,
-        'Задача: ' +
+        'Сегодня: ' + new Date().toLocaleDateString('sv-SE') + '\nЗадача: ' +
           task +
           '\n\nЗамечания reviewer-а:\n' +
           (history.feedback || 'нет'),
+        toolCalls,
       )
       const plan = coached.finalOutput
       if (typeof plan !== 'string' || !plan.trim())
@@ -161,27 +146,19 @@ export async function runHealthAgent(
       }
       if (review.verdict === 'approve') {
         // Разрешение существует только на время вызова MCP после одобрения reviewer-а.
-        await mkdir(path.dirname(approvalFile), { recursive: true })
-        await writeFile(approvalFile, 'approved', 'utf8')
-        const saveResult = await mcpServer.callTool('save_health_plan', {
-          markdown: plan.trim(),
-        })
-        if (
-          !saveResult.some(
-            (item) =>
-              item.type === 'text' && item.text.includes('сохранён'),
-          )
-        ) {
-          throw new Error(
-            'MCP-сервер не подтвердил сохранение одобренного плана.',
-          )
+        const markdownServer = mcpServers.find((server) => server.name === 'markdown-health')
+        if (markdownServer) {
+          await mkdir(path.dirname(approvalFile), { recursive: true })
+          await writeFile(approvalFile, 'approved', 'utf8')
+          const saveResult = await markdownServer.callTool('save_health_plan', {
+            markdown: plan.trim(),
+          })
+          if (!saveResult.some((item) => item.type === 'text' && item.text.includes('сохранён'))) {
+            throw new Error('MCP-сервер не подтвердил сохранение одобренного плана.')
+          }
+          await unlink(approvalFile)
+          console.log('План сохранён в data/output.md (score: ' + review.score + '/10).')
         }
-        await unlink(approvalFile)
-        console.log(
-          'План сохранён в data/output.md (score: ' +
-            review.score +
-            '/10).',
-        )
         return finalize(
           task,
           modelName,
@@ -201,7 +178,7 @@ export async function runHealthAgent(
     )
   } finally {
     await unlink(approvalFile).catch(() => undefined)
-    await mcpServer.close()
+    await closeMcpServers(mcpServers)
   }
 }
 

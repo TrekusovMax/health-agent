@@ -1,10 +1,10 @@
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 
-export const ACTIVE_PROMPTS = { coach: 'v2', reviewer: 'v3' } as const
+export const ACTIVE_PROMPTS = { coach: 'v4', reviewer: 'v3' } as const
 
 export const AVAILABLE_VERSIONS = {
-  coach: ['v1', 'v2', 'v3'],
+  coach: ['v1', 'v2', 'v3', 'v4'],
   reviewer: ['v1', 'v2', 'v3'],
 } as const
 

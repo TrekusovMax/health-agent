@@ -6,14 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
-
-const MCP_TOOLS = new Set([
-  'read_profile',
-  'read_recent_logs',
-  'append_daily_log',
-  'save_health_plan',
-  'list_recipes',
-])
+import { NotionExport } from '@/components/health/notion-export'
 
 type Result = {
   plan: string | null
@@ -36,7 +29,7 @@ type ResourceCheck = {
 
 export default function HomePage() {
   const [task, setTask] = useState('')
-  const [coachVersion, setCoachVersion] = useState('v2')
+  const [coachVersion, setCoachVersion] = useState('v4')
   const [reviewerVersion, setReviewerVersion] = useState('v3')
   const [state, setState] = useState<'idle' | 'running' | 'result'>('idle')
   const [result, setResult] = useState<Result | null>(null)
@@ -185,6 +178,7 @@ export default function HomePage() {
                         <option value="v1">v1</option>
                         <option value="v2">v2</option>
                         <option value="v3">v3</option>
+                        <option value="v4">v4</option>
                       </select>
                     </div>
                     <div className="space-y-2">
@@ -355,6 +349,7 @@ export default function HomePage() {
                       <div className="prose prose-sm max-w-none bg-muted/30 rounded-lg p-4 whitespace-pre-wrap text-foreground">
                         {result.plan}
                       </div>
+                      {result.review.verdict === 'approve' && <NotionExport plan={result.plan} />}
                     </div>
                   )}
 
@@ -384,9 +379,6 @@ export default function HomePage() {
                           <li key={toolCall + '-' + index} className="flex gap-2">
                             <span className="font-medium text-foreground">{index + 1}.</span>
                             <code>{toolCall}</code>
-                            <Badge variant={MCP_TOOLS.has(toolCall) ? 'success' : 'outline'}>
-                              {MCP_TOOLS.has(toolCall) ? 'MCP' : 'локальный tool'}
-                            </Badge>
                           </li>
                         ))}
                       </ol>
