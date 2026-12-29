@@ -29,7 +29,7 @@ type ResourceCheck = {
 
 export default function HomePage() {
   const [task, setTask] = useState('')
-  const [coachVersion, setCoachVersion] = useState('v4')
+  const [coachVersion, setCoachVersion] = useState('v5')
   const [reviewerVersion, setReviewerVersion] = useState('v3')
   const [state, setState] = useState<'idle' | 'running' | 'result'>('idle')
   const [result, setResult] = useState<Result | null>(null)
@@ -179,6 +179,7 @@ export default function HomePage() {
                         <option value="v2">v2</option>
                         <option value="v3">v3</option>
                         <option value="v4">v4</option>
+                        <option value="v5">v5</option>
                       </select>
                     </div>
                     <div className="space-y-2">

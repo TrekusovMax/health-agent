@@ -23,6 +23,7 @@ import { createWorkoutTool } from '../skills/workouts'
 import { traceRun } from './traceRun'
 import { closeMcpServers, connectMcpServers } from '../mcp/connectServers'
 import { runCoachWithJsonRetry } from './runCoachWithJsonRetry'
+import { createKnowledgeTool } from '../rag/retriever'
 
 const projectRoot = process.cwd()
 
@@ -61,6 +62,7 @@ export async function runHealthAgent(
   const coachTools = [
     createShoppingTool(onToolCall),
     createWorkoutTool(onToolCall),
+    createKnowledgeTool(onToolCall),
   ]
   setTracingDisabled(true)
   setOpenAIAPI('chat_completions')
