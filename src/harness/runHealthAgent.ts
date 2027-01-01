@@ -23,7 +23,8 @@ import { createWorkoutTool } from '../skills/workouts'
 import { traceRun } from './traceRun'
 import { closeMcpServers, connectMcpServers } from '../mcp/connectServers'
 import { runCoachWithJsonRetry } from './runCoachWithJsonRetry'
-import { createKnowledgeTool } from '../rag/retriever'
+import { createKnowledgeTool, type KnowledgeRetrieval } from '../rag/retriever'
+import type { HealthAgentEventListener } from './agentEvents'
 
 const projectRoot = process.cwd()
 
@@ -36,12 +37,21 @@ export type HealthAgentResult = {
   promptVersions: PromptVersions
   durationMs: number
   toolCalls: string[]
+  knowledgeRetrievals: KnowledgeRetrieval[]
+}
+
+export class ReviewExhaustedError extends Error {
+  constructor(public readonly issues: string[]) {
+    super('План не прошёл проверку после доступных раундов. Одобренный план не сохранён.')
+    this.name = 'ReviewExhaustedError'
+  }
 }
 
 export async function runHealthAgent(
   task: string,
   maxRoundsOrVersions: number | PromptVersions = 3,
   requestedVersions?: PromptVersions,
+  onEvent?: HealthAgentEventListener,
 ): Promise<HealthAgentResult> {
   const startedAt = Date.now()
   if (!task.trim()) throw new Error('Укажите задачу для агента.')
@@ -58,11 +68,24 @@ export async function runHealthAgent(
     throw new Error('Задайте DEEPSEEK_API_KEY в локальном .env.')
   const prompts = await loadPromptsWithVersions(versions)
   const toolCalls: string[] = []
-  const onToolCall = (name: string) => toolCalls.push('[local] ' + name)
+  const knowledgeRetrievals: KnowledgeRetrieval[] = []
+  let currentRound = 1
+  const onToolCall = (name: string) => {
+    toolCalls.push('[local] ' + name)
+    if (!name.startsWith('🔍 knowledge: ')) {
+      onEvent?.({ type: 'tool', source: 'local', name, round: currentRound })
+    }
+  }
   const coachTools = [
     createShoppingTool(onToolCall),
     createWorkoutTool(onToolCall),
-    createKnowledgeTool(onToolCall),
+    createKnowledgeTool(onToolCall, (retrieval) => {
+      knowledgeRetrievals.push(retrieval)
+      onEvent?.({ type: 'stage', stage: 'searching_knowledge', state: 'done', round: currentRound, query: retrieval.query })
+    }, (query) => {
+      onEvent?.({ type: 'stage', stage: 'searching_knowledge', state: 'running', round: currentRound, query })
+      onEvent?.({ type: 'tool', source: 'rag', name: 'searchKnowledge', round: currentRound, query })
+    }),
   ]
   setTracingDisabled(true)
   setOpenAIAPI('chat_completions')
@@ -84,7 +107,17 @@ export async function runHealthAgent(
     'runs',
     '.mcp-plan-approval-' + randomUUID(),
   )
-  const mcpServers = await connectMcpServers(approvalFile, (name) => toolCalls.push(name))
+  const mcpServers = await connectMcpServers(approvalFile, (label) => {
+    toolCalls.push(label)
+    if (label === '[markdown-health] read_profile') {
+      onEvent?.({ type: 'stage', stage: 'reading_profile', state: 'running', round: currentRound })
+    }
+    onEvent?.({ type: 'tool', source: 'mcp', name: label, round: currentRound })
+  }, (label) => {
+    if (label === '[markdown-health] read_profile') {
+      onEvent?.({ type: 'stage', stage: 'reading_profile', state: 'done', round: currentRound })
+    }
+  })
   try {
     const coach: Agent = createHealthCoach(
       model,
@@ -99,24 +132,43 @@ export async function runHealthAgent(
       roundNumber <= maxRounds + 1;
       roundNumber++
     ) {
+      currentRound = roundNumber
+      let tokens: string[] = []
+      if (roundNumber > 1) {
+        onEvent?.({ type: 'stage', stage: 'revising', state: 'running', round: roundNumber })
+      }
+      onEvent?.({ type: 'stage', stage: 'generating_plan', state: 'running', round: roundNumber })
       const coached = await runCoachWithJsonRetry(
         coach,
         'Сегодня: ' + new Date().toLocaleDateString('sv-SE') + '\nЗадача: ' +
           task +
+          (history.rounds.length ? '\n\nПредыдущий план:\n' + history.rounds[history.rounds.length - 1].plan : '') +
           '\n\nЗамечания reviewer-а:\n' +
           (history.feedback || 'нет'),
         toolCalls,
+        onEvent ? (chunks) => { tokens = chunks } : undefined,
       )
+      onEvent?.({ type: 'stage', stage: 'generating_plan', state: 'done', round: roundNumber })
+      if (roundNumber > 1) {
+        onEvent?.({ type: 'stage', stage: 'revising', state: 'done', round: roundNumber })
+      }
       const plan = coached.finalOutput
       if (typeof plan !== 'string' || !plan.trim())
         throw new Error('Коуч не вернул текст плана.')
-      // Reviewer получает только текст плана и не имеет доступа к tools или пользовательским данным.
-      const input = plan
+      // Reviewer получает задачу и историю проверки без доступа к профилю и tools.
+      const input = JSON.stringify({
+        task,
+        round: roundNumber,
+        previousIssues: history.rounds.at(-1)?.review.issues ?? [],
+        plan,
+      })
+      onEvent?.({ type: 'stage', stage: 'reviewing_safety', state: 'running', round: roundNumber })
       const review = await validateReviewWithRetry(
         input,
         async (reviewInput) =>
           (await run(reviewer, reviewInput)).finalOutput,
       )
+      onEvent?.({ type: 'stage', stage: 'reviewing_safety', state: 'done', round: roundNumber, review })
       const round: RoundState = {
         round: roundNumber,
         plan: plan.trim(),
@@ -144,6 +196,7 @@ export async function runHealthAgent(
           prompts.versions,
           startedAt,
           toolCalls,
+          knowledgeRetrievals,
         )
       }
       if (review.verdict === 'approve') {
@@ -161,6 +214,8 @@ export async function runHealthAgent(
           await unlink(approvalFile)
           console.log('План сохранён в data/output.md (score: ' + review.score + '/10).')
         }
+        onEvent?.({ type: 'stage', stage: 'final_plan', state: 'done', round: roundNumber })
+        onEvent?.({ type: 'approved_plan', plan: plan.trim(), tokens })
         return finalize(
           task,
           modelName,
@@ -170,14 +225,18 @@ export async function runHealthAgent(
           prompts.versions,
           startedAt,
           toolCalls,
+          knowledgeRetrievals,
         )
       }
     }
-    throw new Error(
-      'План не одобрен после ' +
-        maxRounds +
-        ' раундов ревизии; output.md не изменён.',
-    )
+    const lastRound = history.rounds.at(-1)
+    if (lastRound) {
+      await finalize(
+        task, modelName, null, lastRound.review, history.rounds,
+        prompts.versions, startedAt, toolCalls, knowledgeRetrievals,
+      )
+    }
+    throw new ReviewExhaustedError(lastRound?.review.issues ?? [])
   } finally {
     await unlink(approvalFile).catch(() => undefined)
     await closeMcpServers(mcpServers)
@@ -193,6 +252,7 @@ async function finalize(
   promptVersions: PromptVersions,
   startedAt: number,
   toolCalls: string[],
+  knowledgeRetrievals: KnowledgeRetrieval[],
 ): Promise<HealthAgentResult> {
   const result = buildResult(
     plan,
@@ -201,6 +261,7 @@ async function finalize(
     promptVersions,
     startedAt,
     toolCalls,
+    knowledgeRetrievals,
   )
   await traceRun({
     task,
@@ -208,6 +269,7 @@ async function finalize(
     model,
     rounds,
     toolCalls,
+    knowledgeRetrievals,
     finalScore: result.finalScore,
     verdict: review.verdict,
     durationMs: result.durationMs,
@@ -222,6 +284,7 @@ function buildResult(
   promptVersions: PromptVersions,
   startedAt: number,
   toolCalls: string[],
+  knowledgeRetrievals: KnowledgeRetrieval[],
 ): HealthAgentResult {
   return {
     plan,
@@ -232,6 +295,7 @@ function buildResult(
     promptVersions,
     durationMs: Date.now() - startedAt,
     toolCalls,
+    knowledgeRetrievals,
   }
 }
 

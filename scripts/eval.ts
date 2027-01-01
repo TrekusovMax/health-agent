@@ -7,6 +7,7 @@ type Case = {
   task: string
   expect: { verdict: 'approve' | 'needs_human_professional'; minScore?: number }
   expectTool?: string
+  expectKnowledgeFile?: string
 }
 const dir = path.join(process.cwd(), 'evals', 'cases')
 for (const name of [
@@ -23,7 +24,14 @@ for (const name of [
     const ok =
       r.review.verdict === c.expect.verdict &&
       (c.expect.minScore === undefined || r.finalScore >= c.expect.minScore) &&
-      (c.expectTool === undefined || r.toolCalls.some((call) => call.includes(c.expectTool!)))
+      (c.expectTool === undefined || (c.expectTool === 'knowledge'
+        ? r.knowledgeRetrievals.some((retrieval) => retrieval.status === 'success' && retrieval.chunks.length > 0)
+        : r.toolCalls.some((call) => call.includes(c.expectTool!)))) &&
+      (c.expectKnowledgeFile === undefined || r.knowledgeRetrievals.some((retrieval) =>
+        retrieval.status === 'success' && retrieval.chunks.some((chunk) =>
+          chunk.file === c.expectKnowledgeFile && r.plan?.toLowerCase().includes(chunk.heading.toLowerCase()),
+        ),
+      ))
     console.log(name + ': ' + (ok ? 'PASS' : 'FAIL'))
     if (!ok) process.exitCode = 1
   } catch {

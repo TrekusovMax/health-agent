@@ -10,7 +10,7 @@ create table if not exists public.knowledge_chunks (
 );
 
 create index if not exists knowledge_chunks_embedding_idx
-  on public.knowledge_chunks using ivfflat (embedding vector_cosine_ops) with (lists = 100);
+  on public.knowledge_chunks using hnsw (embedding vector_cosine_ops);
 
 create or replace function public.match_knowledge_chunks(
   query_embedding vector(1536),

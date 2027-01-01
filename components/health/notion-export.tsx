@@ -1,8 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
-import { Button } from '@/components/ui/button'
+import { ExternalLink, Send } from 'lucide-react'
 
 type ExportState =
   | { status: 'idle' | 'sending' }
@@ -23,8 +22,9 @@ export function NotionExport({ plan }: { plan: string }) {
       })
       const body = await response.json()
       if (!response.ok) throw new Error(body.error || 'Notion отклонил запрос.')
-      if (typeof body.url !== 'string' || !body.url.startsWith('https://'))
+      if (typeof body.url !== 'string' || !body.url.startsWith('https://')) {
         throw new Error('Notion не вернул ссылку. Проверьте Wellness перед повтором.')
+      }
       setState({ status: 'success', url: body.url })
     } catch (error) {
       setState({
@@ -37,34 +37,15 @@ export function NotionExport({ plan }: { plan: string }) {
   }
 
   return (
-    <div className="space-y-3">
-      <Button
-        type="button"
-        variant="outline"
-        size="lg"
-        onClick={sendToNotion}
-        disabled={state.status === 'sending' || state.status === 'success'}
-      >
-        {state.status === 'sending' ? 'Отправляю в Notion…' : 'Отправить в Notion'}
-      </Button>
-      <div aria-live="polite">
-        {state.status === 'success' && (
-          <Alert variant="success">
-            <AlertTitle>План отправлен в Notion</AlertTitle>
-            <AlertDescription>
-              <a className="underline underline-offset-4" href={state.url} target="_blank" rel="noreferrer">
-                Открыть созданную страницу
-              </a>
-            </AlertDescription>
-          </Alert>
-        )}
-        {state.status === 'error' && (
-          <Alert variant="destructive">
-            <AlertTitle>Ошибка отправки в Notion</AlertTitle>
-            <AlertDescription>{state.message}</AlertDescription>
-          </Alert>
-        )}
-      </div>
+    <div className="notion-export">
+      <button className="secondary-button" type="button" onClick={sendToNotion} disabled={state.status === 'sending' || state.status === 'success'}>
+        <Send size={16} aria-hidden="true" />
+        {state.status === 'sending' ? 'Отправка…' : state.status === 'success' ? 'Сохранено в Notion' : 'В Notion'}
+      </button>
+      {state.status === 'success' && (
+        <a href={state.url} target="_blank" rel="noreferrer"><ExternalLink size={14} /> Открыть</a>
+      )}
+      {state.status === 'error' && <p role="alert">{state.message}</p>}
     </div>
   )
 }

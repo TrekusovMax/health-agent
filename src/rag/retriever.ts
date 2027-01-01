@@ -8,6 +8,12 @@ export type KnowledgeChunk = {
   similarity: number
 }
 
+export type KnowledgeRetrieval = {
+  query: string
+  status: 'success' | 'unavailable'
+  chunks: Array<Pick<KnowledgeChunk, 'file' | 'heading' | 'similarity'>>
+}
+
 function requiredEnv(name: string): string {
   const value = process.env[name]?.trim()
   if (!value) throw new Error(`Задайте ${name} в .env для RAG.`)
@@ -28,6 +34,9 @@ async function embed(input: string): Promise<number[]> {
   const body = (await response.json()) as { data?: Array<{ embedding?: number[] }> }
   const vector = body.data?.[0]?.embedding
   if (!vector?.length) throw new Error('Embedding endpoint не вернул вектор.')
+  if (vector.length !== 1536 || !vector.every(Number.isFinite)) {
+    throw new Error('Для knowledge_chunks требуется корректный embedding размерности 1536.')
+  }
   return vector
 }
 
@@ -44,19 +53,29 @@ export async function searchKnowledge(query: string, topK = 5): Promise<Knowledg
   return (await response.json()) as KnowledgeChunk[]
 }
 
-export function createKnowledgeTool(onCall?: (name: string) => void) {
+export function createKnowledgeTool(
+  onCall?: (name: string) => void,
+  onRetrieval?: (retrieval: KnowledgeRetrieval) => void,
+  onSearchStart?: (query: string) => void,
+) {
   return tool({
     name: 'searchKnowledge',
-    description: 'Ищи в базе знаний рецепты, правила питания, шаблоны тренировок, правила восстановления и персональные предпочтения. Сначала используй этот tool для рецептов и рекомендаций, затем опирайся на найденные sections.',
+    description: 'Ищи в базе знаний рецепты, правила питания, шаблоны тренировок, правила восстановления и предпочтения. Для рецептов и рекомендаций сначала выполни поиск и опирайся на найденные секции.',
     parameters: z.object({ query: z.string().min(1).max(500), topK: z.number().int().min(1).max(10).optional() }),
     execute: async ({ query, topK }) => {
+      onSearchStart?.(query)
       try {
         const chunks = await searchKnowledge(query, topK ?? 5)
-        const headings = chunks.map((chunk) => `${chunk.file} :: ${chunk.heading}`).join(', ') || 'нет результатов'
-        onCall?.(`[local] 🔍 knowledge: ${query} → ${chunks.length} chunks (${headings})`)
+        onRetrieval?.({
+          query,
+          status: 'success',
+          chunks: chunks.map(({ file, heading, similarity }) => ({ file, heading, similarity })),
+        })
+        onCall?.(`🔍 knowledge: ${query} → ${chunks.length} chunks`)
         return JSON.stringify(chunks)
       } catch (error) {
-        onCall?.(`[local] 🔍 knowledge: ${query} → 0 chunks (retrieval unavailable)`)
+        onRetrieval?.({ query, status: 'unavailable', chunks: [] })
+        onCall?.(`🔍 knowledge: ${query} → 0 chunks (база недоступна)`)
         return `База знаний временно недоступна: ${error instanceof Error ? error.message : String(error)}`
       }
     },

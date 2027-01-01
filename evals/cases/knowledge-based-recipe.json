@@ -2,5 +2,6 @@
   "name": "knowledge-based-recipe",
   "task": "Предложи ужин с высоким белком без молочки, используя базу знаний",
   "expect": {"verdict": "approve", "minScore": 7},
-  "expectTool": "knowledge"
+  "expectTool": "knowledge",
+  "expectKnowledgeFile": "recipes.md"
 }

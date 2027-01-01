@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { runHealthAgent } from '../../../../src/harness/runHealthAgent'
+import { ReviewExhaustedError, runHealthAgent } from '../../../../src/harness/runHealthAgent'
 import { AVAILABLE_VERSIONS, DEFAULT_VERSIONS, type PromptVersions } from '../../../../src/harness/promptVersions'
 
 export const runtime = 'nodejs'
@@ -25,6 +25,9 @@ export async function POST(request: Request) {
     const result = await runHealthAgent(task, 3, versions)
     return NextResponse.json(result)
   } catch (error) {
+    if (error instanceof ReviewExhaustedError) {
+      return NextResponse.json({ error: error.message, issues: error.issues }, { status: 422 })
+    }
     const message = error instanceof Error ? error.message : String(error)
     console.error('Ошибка запуска агента:', message)
     return NextResponse.json({ error: message }, { status: 500 })

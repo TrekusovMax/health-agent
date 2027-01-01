@@ -3,12 +3,14 @@ import path from 'node:path'
 import type { PromptVersions } from './promptVersions'
 import type { Review } from './validateReview'
 import type { RoundState } from './rounds'
+import type { KnowledgeRetrieval } from '../rag/retriever'
 export type TraceRunInput = {
   task: string
   promptVersions: PromptVersions
   model: string
   rounds: RoundState[]
   toolCalls: string[]
+  knowledgeRetrievals: KnowledgeRetrieval[]
   finalScore: number
   verdict: Review['verdict']
   durationMs: number

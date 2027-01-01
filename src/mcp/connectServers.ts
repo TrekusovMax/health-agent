@@ -5,6 +5,7 @@ import { getMcpServerConfigs } from './servers.config.ts'
 export async function connectMcpServers(
   approvalFile: string,
   onCall: (name: string) => void,
+  onComplete?: (name: string) => void,
 ): Promise<MCPServerStdio[]> {
   const servers: MCPServerStdio[] = []
   try {
@@ -27,8 +28,11 @@ export async function connectMcpServers(
       // Сохраняем источник при вызове, передавая исходные имя и аргументы серверу.
       const callTool = server.callTool.bind(server)
       server.callTool = async (name, args) => {
-        onCall('[' + config.name + '] ' + name)
-        return callTool(name, args)
+        const label = '[' + config.name + '] ' + name
+        onCall(label)
+        const result = await callTool(name, args)
+        onComplete?.(label)
+        return result
       }
     }
     return servers
